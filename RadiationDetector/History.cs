@@ -7,12 +7,10 @@ internal readonly record struct StoredCount(DateTime DeviceTime, int Seconds, lo
 internal sealed class History
 {
     public const int Capacity = 65536;
-    private const int Page = 4096;
+    internal const int Page = 4096;
     private readonly byte[] flash = new byte[Capacity];
     private readonly int[] lengths = new int[Capacity / Page];
     private int cursor;
-
-    public History() => Array.Fill(flash, (byte)0xff);
 
     public int Used => lengths.Sum();
     public int Received { get; private set; }
@@ -80,15 +78,21 @@ internal sealed class History
 
     public IEnumerable<StoredCount> Records()
     {
-        // Start after the largest erased gap so a run split across address zero is contiguous.
-        int start = 0, largest = 0, gap = 0;
-        for (int i = 0; i < Capacity; i++)
+        if (!Complete) throw new InvalidOperationException("History download is incomplete.");
+        // Start after a gap so data split across address zero stays together. Decode
+        // only contiguous bytes actually downloaded, never padding between sectors.
+        int first = Array.FindLastIndex(lengths, size => size < Page) + 1;
+        using var run = new MemoryStream(Capacity);
+        int start = 0;
+        for (int i = 0; i < lengths.Length; i++)
         {
-            gap = flash[i] == 0xff ? gap + 1 : 0;
-            if (gap > largest) { largest = gap; start = (i + 1) % Capacity; }
+            int page = (first + i) % lengths.Length;
+            if (run.Length == 0) start = page * Page;
+            run.Write(flash, page * Page, lengths[page]);
+            if (lengths[page] == Page && i + 1 < lengths.Length) continue;
+            foreach (var record in Parse(run.ToArray(), start)) yield return record;
+            run.SetLength(0);
         }
-        byte[] bytes = [.. flash[start..], .. flash[..start]];
-        return Parse(bytes, start);
     }
 
     internal static IEnumerable<StoredCount> Parse(byte[] bytes, int start = 0)

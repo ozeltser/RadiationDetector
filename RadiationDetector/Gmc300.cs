@@ -56,10 +56,10 @@ internal sealed class Calibration
         points.Select(p => $"{p.Cpm} CPM → {p.Rate:0.00##} µSv/h"));
 }
 
-internal record PortSettings(string Port = "COM7", int Baud = 2400)
+internal sealed record PortSettings(string Port = "COM7", int Baud = 2400)
 {
     public static readonly int[] Rates = [1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600, 115200];
-    public bool Valid => Port != null && System.Text.RegularExpressions.Regex.IsMatch(Port, @"^COM[1-9][0-9]{0,3}$")
+    public bool Valid => Port != null && System.Text.RegularExpressions.Regex.IsMatch(Port, @"\ACOM[1-9][0-9]{0,3}\z")
         && Rates.Contains(Baud);
     private static readonly string FileName = Path.Combine(DataLog.Folder, "connection.json");
 

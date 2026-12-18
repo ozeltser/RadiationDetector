@@ -61,13 +61,28 @@ internal sealed class DataLog : IDisposable
     public int Import(IEnumerable<StoredCount> records, long offset, DateTimeOffset connected)
     {
         var changes = new List<(long Time, long Offset, int[] Lengths)>();
+        const int pageCount = History.Capacity / History.Page;
+        const long maxOffsetSeconds = 100L * 366 * 24 * 60 * 60; // Two-digit detector year.
         using (var query = db.CreateCommand())
         {
             query.CommandText = "SELECT device_time,offset_s,layout FROM clock_changes ORDER BY rowid";
             using var results = query.ExecuteReader();
             while (results.Read())
-                changes.Add((results.GetInt64(0), results.GetInt64(1),
-                    results.GetString(2).Split(',').Select(int.Parse).ToArray()));
+            {
+                // Ignore malformed clock snapshots without interrupting live logging.
+                if (results.GetValue(0) is not long time || results.GetValue(1) is not long offsetSeconds ||
+                    results.GetValue(2) is not string layout || layout.Length > pageCount * 5 ||
+                    time < 0 || time > DateTime.MaxValue.Ticks ||
+                    offsetSeconds is < -maxOffsetSeconds or > maxOffsetSeconds) continue;
+                var fields = layout.Split(',');
+                if (fields.Length != pageCount) continue;
+                var lengths = new int[fields.Length];
+                int i = 0;
+                while (i < fields.Length &&
+                       int.TryParse(fields[i], NumberStyles.None, CultureInfo.InvariantCulture, out lengths[i]) &&
+                       lengths[i] is >= 0 and <= History.Page) i++;
+                if (i == fields.Length) changes.Add((time, offsetSeconds, lengths));
+            }
         }
 
         using var tx = db.BeginTransaction();
@@ -93,7 +108,7 @@ internal sealed class DataLog : IDisposable
             foreach (var change in changes)
             {
                 if (entry.DeviceTime.Ticks <= change.Time &&
-                    entry.Address % 4096 < change.Lengths[entry.Address / 4096])
+                    entry.Address % History.Page < change.Lengths[entry.Address / History.Page])
                 {
                     correction = change.Offset;
                     break;

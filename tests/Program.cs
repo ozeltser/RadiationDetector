@@ -22,7 +22,8 @@ Check(Calibration.Decode(config)!.ConvertCpm(150) == 1.195m, "interpolation");
 config[15] = 0;
 Check(Calibration.Decode(config) == null, "invalid calibration");
 Check(new PortSettings().Valid && new PortSettings("COM12", 115200).Valid &&
-      !new PortSettings("file").Valid && !new PortSettings("COM7", 0).Valid, "serial settings");
+      !new PortSettings("file").Valid && !new PortSettings("COM7\n").Valid &&
+      !new PortSettings("COM7", 0).Valid, "serial settings");
 
 var date = new DateTime(2026, 12, 17, 12, 10, 5);
 var rtc = new ReplyStream([0xaa,26,12,17,12,10,5,0xaa]);
@@ -54,12 +55,36 @@ var records = history.Records().ToArray();
 Check(history.Used == bytes.Length && records.Length == 4 && records[2].Count == 258 &&
       records[3].DeviceTime == date.AddSeconds(3), "flash scan, duplicate headers, note, extended count");
 Check(!History.Parse([..header,0x55,0xaa,1,0]).Any(), "truncated count");
+StoredCount[] Download(byte[] image)
+{
+    var snapshot = new History();
+    byte[] Block(int address, int size) => image[address..(address + size)];
+    snapshot.Survey(Block, default);
+    while (!snapshot.Complete) snapshot.DownloadNext(Block, 133);
+    return snapshot.Records().ToArray();
+}
+var sparse = Enumerable.Repeat((byte)0xff, History.Capacity).ToArray();
+byte[] partial = [..header, 7, 0x55, 0xaa, 1, 0];
+partial.CopyTo(sparse, 0);
+byte[] next = [..header, 9];
+next.CopyTo(sparse, 8192);
+Check(Download(sparse).Select(r => r.Count).SequenceEqual(new long[] { 7, 9 }),
+    "erased space cannot supply missing count bytes");
+Array.Fill(sparse, (byte)0xff);
+header[..6].CopyTo(sparse, History.Capacity - 6);
+header[6..].CopyTo(sparse, 0);
+sparse[6] = 3;
+var wrapped = Download(sparse).Single();
+Check(wrapped.Count == 3 && wrapped.Address == 6, "timestamp split across ring boundary");
 header[^1] = 2;
 Check(History.Parse([..header,10,14]).Last().DeviceTime == date.AddMinutes(1), "minute records");
 
 using (var db = new DataLog(":memory:"))
 {
     var now = new DateTimeOffset(date.AddMinutes(1));
+    db.RememberClock(now.DateTime, long.MaxValue, history.Layout);
+    db.RememberClock(now.DateTime, 0, "corrupt");
+    db.RememberClock(now.DateTime, 0, "16");
     db.Save(new Reading(TimeSpan.Zero, date, 17, 2, calibration));
     Check(db.Import(records, 0, now) == 3, "backfill skips occupied seconds");
     Check(db.Import(records, 1, now) == 0, "repeated sync deduplicates raw timestamps");

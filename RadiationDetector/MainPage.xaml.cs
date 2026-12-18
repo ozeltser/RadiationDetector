@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using System.Globalization;
 
 namespace RadiationDetector;
 
@@ -234,12 +235,13 @@ public sealed partial class MainPage : Page
         samples++;
         sum += reading.Cpm;
         peak = Math.Max(peak, reading.Cpm);
-        Cpm.Text = reading.Cpm.ToString();
-        Cps.Text = reading.Cps.ToString();
-        Dose.Text = reading.DoseRate?.ToString("0.000#") ?? "—";
+        var culture = CultureInfo.CurrentCulture;
+        Cpm.Text = reading.Cpm.ToString(culture);
+        Cps.Text = reading.Cps.ToString(culture);
+        Dose.Text = reading.DoseRate?.ToString("0.000#", culture) ?? "—";
         Average.Text = $"{(double)sum / samples:F1} CPM";
         Peak.Text = $"{peak} CPM";
-        Timestamp.Text = reading.Time.ToString("HH:mm:ss");
+        Timestamp.Text = reading.Time.ToString("HH:mm:ss", culture);
         Duration.Text = $"{(int)reading.Elapsed.TotalHours:00}:{reading.Elapsed.Minutes:00}:{reading.Elapsed.Seconds:00}";
         Trend.Add(reading);
     }

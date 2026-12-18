@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.UI;
+using System.Globalization;
 
 namespace RadiationDetector;
 
@@ -72,6 +73,7 @@ public sealed partial class TrendChart : Canvas
         };
         string unit = metric switch { ChartMetric.Dose => "µSv/h", ChartMetric.Cps => "CPS", _ => "CPM" };
         string format = metric == ChartMetric.Dose ? "0.000#" : "0";
+        string Format(double value) => value.ToString(format, CultureInfo.CurrentCulture);
         double tick = metric == ChartMetric.Dose ? 0.001 : 1;
         double step = Math.Max(1, Math.Ceiling(visible.Max(Value) / (4 * tick))) * tick;
         if (step > 10) step = Math.Ceiling(step / 5) * 5;
@@ -79,7 +81,7 @@ public sealed partial class TrendChart : Canvas
         for (int i = 0; i <= 4; i++)
         {
             double y = bottom - i * (bottom - top) / 4;
-            Label((i * step).ToString(format), left - 14, y, 1);
+            Label(Format(i * step), left - 14, y, 1);
             Children.Add(new Line { X1 = left, X2 = right, Y1 = y, Y2 = y, Stroke = grid });
         }
 
@@ -121,6 +123,6 @@ public sealed partial class TrendChart : Canvas
         SetLeft(dot, last.X - 5);
         SetTop(dot, last.Y - 5);
         Children.Add(dot);
-        AutomationProperties.SetName(this, $"{minutes} minute {unit} chart, minimum {visible.Min(Value).ToString(format)}, maximum {visible.Max(Value).ToString(format)}");
+        AutomationProperties.SetName(this, $"{minutes} minute {unit} chart, minimum {Format(visible.Min(Value))}, maximum {Format(visible.Max(Value))}");
     }
 }
