@@ -1,0 +1,10 @@
+.vs/
+**/bin/
+**/obj/
+*.csproj.user
+publish/
+/artifacts/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+Readings-*.csv
